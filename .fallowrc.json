@@ -3,7 +3,5 @@
   "entry": ["scripts/**"],
   "ignoreDependencies": ["eslint-config-next", "tailwindcss"],
   "ignoreExports": [{ "file": "lib/curriculum/math/gen/*.js", "exports": ["handlers"] }],
-  "health": {
-    "ignore": [".opencode/plugins/dfwsc-safety/**"]
-  }
+  "ignorePatterns": [".opencode/plugins/dfwsc-safety/**"]
 }

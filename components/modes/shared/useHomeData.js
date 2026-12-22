@@ -34,6 +34,25 @@ export function isCurrentHomeRequest(kind, userId, entry) {
   return inFlight[kind]?.get(userId) === entry;
 }
 
+function fetchHomeData({
+  kind,
+  userId,
+  latestUserId,
+  force,
+  request,
+  onSuccess,
+  onError,
+  onFinally,
+}) {
+  if (!userId) return;
+  const entry = startHomeRequest(kind, userId, request, { force });
+  const isActive = () => isCurrentHomeRequest(kind, userId, entry) && latestUserId.current === userId;
+  entry.promise
+    .then((res) => { if (isActive()) onSuccess(res); })
+    .catch(() => { if (isActive()) onError?.(); })
+    .finally(() => { if (isActive()) onFinally?.(); });
+}
+
 /** Server state for the home screen: problems, attempt history, progress and the grade's missions. */
 export function useHomeData(user, scopedSkill) {
   const userId = user?.id ?? (user ? 'user' : null); // primitive: a new user object with the same id must not refetch
@@ -50,59 +69,48 @@ export function useHomeData(user, scopedSkill) {
   const fetchProblems = useCallback(({ force = false } = {}) => {
     if (!userId) return;
     setProblemsLoading(true);
-    const request = startHomeRequest('problems', userId, () => axios.get('/api/problems'), { force });
-    request.promise
-      .then((res) => {
-        if (isCurrentHomeRequest('problems', userId, request) && latestUserId.current === userId) setProblems(res.data);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (isCurrentHomeRequest('problems', userId, request) && latestUserId.current === userId) setProblemsLoading(false);
-      });
+    fetchHomeData({
+      kind: 'problems',
+      userId,
+      latestUserId,
+      force,
+      request: () => axios.get('/api/problems'),
+      onSuccess: (res) => setProblems(res.data),
+      onError: () => {},
+      onFinally: () => setProblemsLoading(false),
+    });
   }, [userId]);
 
-  const fetchAllAttemptSummaries = useCallback(({ force = false } = {}) => {
-    if (!userId) return;
-    const request = startHomeRequest('attempts', userId, () => axios.get('/api/attempts/last5', AUTH), { force });
-    request.promise
-      .then((res) => {
-        if (isCurrentHomeRequest('attempts', userId, request) && latestUserId.current === userId) {
-          setAttemptSummaries(res.data?.summaries || {});
-        }
-      })
-      .catch(() => {
-        if (isCurrentHomeRequest('attempts', userId, request) && latestUserId.current === userId) setAttemptSummaries({});
-      });
-  }, [userId]);
+  const fetchAllAttemptSummaries = useCallback(({ force = false } = {}) => fetchHomeData({
+    kind: 'attempts',
+    userId,
+    latestUserId,
+    force,
+    request: () => axios.get('/api/attempts/last5', AUTH),
+    onSuccess: (res) => setAttemptSummaries(res.data?.summaries || {}),
+    onError: () => setAttemptSummaries({}),
+  }), [userId]);
 
-  const fetchProgressSummary = useCallback(({ force = false } = {}) => {
-    if (!userId) return;
-    const request = startHomeRequest('progress', userId, () => axios.get('/api/progress/summary', AUTH), { force });
-    request.promise
-      .then((res) => {
-        if (isCurrentHomeRequest('progress', userId, request) && latestUserId.current === userId) {
-          setUserProgress(idsToMap(res.data?.problemIds));
-        }
-      })
-      .catch(() => {
-        if (isCurrentHomeRequest('progress', userId, request) && latestUserId.current === userId) setUserProgress({});
-      });
-  }, [userId]);
+  const fetchProgressSummary = useCallback(({ force = false } = {}) => fetchHomeData({
+    kind: 'progress',
+    userId,
+    latestUserId,
+    force,
+    request: () => axios.get('/api/progress/summary', AUTH),
+    onSuccess: (res) => setUserProgress(idsToMap(res.data?.problemIds)),
+    onError: () => setUserProgress({}),
+  }), [userId]);
 
-  const fetchMissions = useCallback(({ force = false } = {}) => {
-    if (!userId) return;
-    const request = startHomeRequest('missions', userId, () => axios.get('/api/curriculum/me', AUTH), { force });
-    request.promise
-      .then((r) => {
-        if (isCurrentHomeRequest('missions', userId, request) && latestUserId.current === userId) setCurr(normalizeCurriculum(r.data));
-      })
-      // A failed request is not "no grade set": keep what we had and flag the error so the page can offer a retry.
-      .catch(() => {
-        if (isCurrentHomeRequest('missions', userId, request) && latestUserId.current === userId) {
-          setCurr((prev) => (prev ? { ...prev, error: true } : { grade: null, skills: [], error: true }));
-        }
-      });
-  }, [userId]);
+  const fetchMissions = useCallback(({ force = false } = {}) => fetchHomeData({
+    kind: 'missions',
+    userId,
+    latestUserId,
+    force,
+    request: () => axios.get('/api/curriculum/me', AUTH),
+    onSuccess: (res) => setCurr(normalizeCurriculum(res.data)),
+    // A failed request is not "no grade set": keep what we had and flag the error so the page can offer a retry.
+    onError: () => setCurr((prev) => (prev ? { ...prev, error: true } : { grade: null, skills: [], error: true })),
+  }), [userId]);
 
   useEffect(() => {
     if (previousUserId.current !== userId) {

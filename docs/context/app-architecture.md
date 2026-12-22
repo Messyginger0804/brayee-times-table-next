@@ -12,7 +12,7 @@ Next.js 14 App Router, plain JS/JSX, Prisma 5 on PostgreSQL, next-auth 4 with JW
 - `app/api/**/route.js`: HTTP endpoints (list in [../API.md](../API.md)). Shared auth helpers in `app/api/_utils.js` (`requireActor`, `requireUserId`, `requireProblemRequest`).
 - `components/*Mode.jsx`: the game modes (Memorize, Practice, Testing, Skill, SpellingBee). Their logic is split into `components/modes/drill/` and `components/modes/shared/` (`*Logic.js` pure functions, `use*.js` hooks).
 - `components/game/`, `components/space/`, `components/braylee/`, `components/ui/`: presentational pieces (keypad, 3D backdrop, mascot, buttons).
-- `useHomeData` deduplicates concurrent home API requests per user, clears in-flight state on identity changes, and accepts forced refreshes for mode exit and grade selection so mutable menu data remains fresh.
+- `useHomeData` uses a shared request coordinator to deduplicate concurrent home API requests per user, clears in-flight state on identity changes, and accepts forced refreshes for mode exit and grade selection so mutable menu data remains fresh.
 - `lib/`: server and shared logic. `lib/pinAuth.js` (student-ID hashing and lockout), `lib/auth.js` (next-auth options), `lib/guests.js` and `lib/guestWrite.js` (guest seats), `lib/savedCadets.js` and `lib/savedCadetPurge.js`, `lib/skillState.js` (unlock rule), `lib/rateLimit.js`, `lib/dbErrors.js`, `lib/prisma.js`.
 - `lib/curriculum/math/`: problem generators, checker and mastery rules for 79 skills; API in `lib/curriculum/README.md`. `lib/curriculum/math/spec.json` must stay identical to `docs/curriculum/math.json`.
 - `config/`: Braylee voice lines and clip manifest, GIF list.
