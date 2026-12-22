@@ -53,87 +53,152 @@ function fetchHomeData({
     .finally(() => { if (isActive()) onFinally?.(); });
 }
 
-/** Server state for the home screen: problems, attempt history, progress and the grade's missions. */
-export function useHomeData(user, scopedSkill) {
-  const userId = user?.id ?? (user ? 'user' : null); // primitive: a new user object with the same id must not refetch
-  const latestUserId = useRef(userId);
-  latestUserId.current = userId;
-  const previousUserId = useRef(userId);
+const HOME_RESOURCES = {
+  problems: {
+    request: () => axios.get('/api/problems'),
+    before: (state) => state.setProblemsLoading(true),
+    onSuccess: (res, state) => state.setProblems(res.data),
+    onFinally: (state) => state.setProblemsLoading(false),
+  },
+  attempts: {
+    request: () => axios.get('/api/attempts/last5', AUTH),
+    onSuccess: (res, state) => state.setAttemptSummaries(res.data?.summaries || {}),
+    onError: (state) => state.setAttemptSummaries({}),
+  },
+  progress: {
+    request: () => axios.get('/api/progress/summary', AUTH),
+    onSuccess: (res, state) => state.setUserProgress(idsToMap(res.data?.problemIds)),
+    onError: (state) => state.setUserProgress({}),
+  },
+  missions: {
+    request: () => axios.get('/api/curriculum/me', AUTH),
+    onSuccess: (res, state) => state.setCurr(normalizeCurriculum(res.data)),
+    // A failed request is not "no grade set": keep what we had and flag the error so the page can offer a retry.
+    onError: (state) => state.setCurr((prev) => (prev ? { ...prev, error: true } : { grade: null, skills: [], error: true })),
+  },
+};
+
+function loadHomeResource(kind, { userId, latestUserId, state, force }) {
+  if (!userId) return;
+  const resource = HOME_RESOURCES[kind];
+  resource.before?.(state.current);
+  fetchHomeData({
+    kind,
+    userId,
+    latestUserId,
+    force,
+    request: resource.request,
+    onSuccess: (res) => resource.onSuccess(res, state.current),
+    onError: () => resource.onError?.(state.current),
+    onFinally: resource.onFinally ? () => resource.onFinally(state.current) : undefined,
+  });
+}
+
+function syncHomeUser(previousUserId, userId, state, fetchProblems, fetchAllAttemptSummaries, fetchProgressSummary) {
+  if (previousUserId.current !== userId) {
+    clearHomeRequestCache();
+    previousUserId.current = userId;
+  }
+  if (userId) {
+    fetchProblems();
+    fetchAllAttemptSummaries();
+    fetchProgressSummary();
+  } else {
+    state.current.setProblemsLoading(true);
+    state.current.setAttemptSummaries({});
+    state.current.setUserProgress({});
+  }
+}
+
+function syncHomeMissions(userId, state, fetchMissions) {
+  if (userId) fetchMissions();
+  else state.current.setCurr(null);
+}
+
+function syncFilteredProblems(user, problems, scopedSkill, state) {
+  if (!user) return;
+  state.current.setFilteredProblems(shuffleArray(selectProblems(problems, user, scopedSkill)));
+}
+
+function useHomeState() {
   const [problems, setProblems] = useState([]);
   const [filteredProblems, setFilteredProblems] = useState([]);
   const [problemsLoading, setProblemsLoading] = useState(true);
   const [attemptSummaries, setAttemptSummaries] = useState({});
   const [userProgress, setUserProgress] = useState({});
   const [curr, setCurr] = useState(null); // { grade, skills } from /api/curriculum/me (null until loaded)
+  const state = useRef(null);
+  state.current = {
+    setProblems,
+    setProblemsLoading,
+    setFilteredProblems,
+    setAttemptSummaries,
+    setUserProgress,
+    setCurr,
+  };
+  return {
+    problems,
+    filteredProblems,
+    problemsLoading,
+    attemptSummaries,
+    setAttemptSummaries,
+    userProgress,
+    setUserProgress,
+    curr,
+    state,
+  };
+}
 
-  const fetchProblems = useCallback(({ force = false } = {}) => {
-    if (!userId) return;
-    setProblemsLoading(true);
-    fetchHomeData({
-      kind: 'problems',
-      userId,
-      latestUserId,
-      force,
-      request: () => axios.get('/api/problems'),
-      onSuccess: (res) => setProblems(res.data),
-      onError: () => {},
-      onFinally: () => setProblemsLoading(false),
-    });
-  }, [userId]);
+function useHomeFetchers(userId, latestUserId, state) {
+  const fetchProblems = useCallback(
+    ({ force = false } = {}) => loadHomeResource('problems', { userId, latestUserId, state, force }),
+    [userId, latestUserId, state],
+  );
+  const fetchAllAttemptSummaries = useCallback(
+    ({ force = false } = {}) => loadHomeResource('attempts', { userId, latestUserId, state, force }),
+    [userId, latestUserId, state],
+  );
+  const fetchProgressSummary = useCallback(
+    ({ force = false } = {}) => loadHomeResource('progress', { userId, latestUserId, state, force }),
+    [userId, latestUserId, state],
+  );
+  const fetchMissions = useCallback(
+    ({ force = false } = {}) => loadHomeResource('missions', { userId, latestUserId, state, force }),
+    [userId, latestUserId, state],
+  );
+  return { fetchProblems, fetchAllAttemptSummaries, fetchProgressSummary, fetchMissions };
+}
 
-  const fetchAllAttemptSummaries = useCallback(({ force = false } = {}) => fetchHomeData({
-    kind: 'attempts',
+/** Server state for the home screen: problems, attempt history, progress and the grade's missions. */
+export function useHomeData(user, scopedSkill) {
+  const userId = user?.id ?? (user ? 'user' : null); // primitive: a new user object with the same id must not refetch
+  const latestUserId = useRef(userId);
+  latestUserId.current = userId;
+  const previousUserId = useRef(userId);
+  const {
+    problems,
+    filteredProblems,
+    problemsLoading,
+    attemptSummaries,
+    setAttemptSummaries,
+    userProgress,
+    setUserProgress,
+    curr,
+    state,
+  } = useHomeState();
+  const { fetchProblems, fetchAllAttemptSummaries, fetchProgressSummary, fetchMissions } = useHomeFetchers(
     userId,
     latestUserId,
-    force,
-    request: () => axios.get('/api/attempts/last5', AUTH),
-    onSuccess: (res) => setAttemptSummaries(res.data?.summaries || {}),
-    onError: () => setAttemptSummaries({}),
-  }), [userId]);
-
-  const fetchProgressSummary = useCallback(({ force = false } = {}) => fetchHomeData({
-    kind: 'progress',
-    userId,
-    latestUserId,
-    force,
-    request: () => axios.get('/api/progress/summary', AUTH),
-    onSuccess: (res) => setUserProgress(idsToMap(res.data?.problemIds)),
-    onError: () => setUserProgress({}),
-  }), [userId]);
-
-  const fetchMissions = useCallback(({ force = false } = {}) => fetchHomeData({
-    kind: 'missions',
-    userId,
-    latestUserId,
-    force,
-    request: () => axios.get('/api/curriculum/me', AUTH),
-    onSuccess: (res) => setCurr(normalizeCurriculum(res.data)),
-    // A failed request is not "no grade set": keep what we had and flag the error so the page can offer a retry.
-    onError: () => setCurr((prev) => (prev ? { ...prev, error: true } : { grade: null, skills: [], error: true })),
-  }), [userId]);
+    state,
+  );
 
   useEffect(() => {
-    if (previousUserId.current !== userId) {
-      clearHomeRequestCache();
-      previousUserId.current = userId;
-    }
-    if (userId) {
-      fetchProblems();
-      fetchAllAttemptSummaries();
-      fetchProgressSummary();
-    } else {
-      setProblemsLoading(true);
-      setAttemptSummaries({});
-      setUserProgress({});
-    }
-  }, [userId, fetchProblems, fetchAllAttemptSummaries, fetchProgressSummary]);
+    syncHomeUser(previousUserId, userId, state, fetchProblems, fetchAllAttemptSummaries, fetchProgressSummary);
+  }, [userId, state, fetchProblems, fetchAllAttemptSummaries, fetchProgressSummary]);
 
-  useEffect(() => { if (userId) fetchMissions(); else setCurr(null); }, [userId, fetchMissions]);
+  useEffect(() => syncHomeMissions(userId, state, fetchMissions), [userId, state, fetchMissions]);
 
-  useEffect(() => {
-    if (!user) return;
-    setFilteredProblems(shuffleArray(selectProblems(problems, user, scopedSkill)));
-  }, [user, problems, scopedSkill]);
+  useEffect(() => syncFilteredProblems(user, problems, scopedSkill, state), [user, problems, scopedSkill, state]);
 
   return {
     filteredProblems, problemsLoading, attemptSummaries, setAttemptSummaries, userProgress, setUserProgress,
