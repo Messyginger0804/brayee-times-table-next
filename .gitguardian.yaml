@@ -1,0 +1,5 @@
+version: 2
+secret:
+  ignored_matches:
+    - name: DFWSC install manifest integrity digest
+      match: bdca6ca504d2de90b4e84e982cbfebc9b355e5028813a2ba9c50590f9d973d14
