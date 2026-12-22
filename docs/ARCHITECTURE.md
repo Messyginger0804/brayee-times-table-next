@@ -189,7 +189,7 @@ Hooks in `components/modes/shared/`:
 | Hook | Role |
 |---|---|
 | `useAuthUser` | `GET /api/auth/me` through `confirmSession` (6 tries with growing delay). Only a definite 401/403/404 clears the session (`authLogic.shouldSignOut`); a network error or 5xx shows a retry panel instead of signing out |
-| `useHomeData` | Loads `/api/problems`, `/api/attempts/last5`, `/api/progress/summary`, `/api/curriculum/me`. Keyed on the user id, so a new user object with the same id does not refetch. A failed missions request sets `error: true` instead of looking like "no grade set" |
+| `useHomeData` | Loads `/api/problems`, `/api/attempts/last5`, `/api/progress/summary`, `/api/curriculum/me`. Keyed on the user id, so a new user object with the same id does not refetch; concurrent requests are deduplicated per user and cleared on identity changes. Explicit menu refreshes bypass in-flight deduplication so mode-exit data stays fresh. A failed missions request sets `error: true` instead of looking like "no grade set" |
 | `useLevelUp` | `POST /api/users/level` after a level-1 test pass |
 | `useSkillLoader` / `useSkillGame` | Load a skill from `/api/curriculum/me?grade=all`, generate problems locally, `POST /api/math/attempt` per answer |
 | `useSpellingWords` / `useSpellingRound` | Fetch `/api/spelling/words`; a round runs entirely in the browser |

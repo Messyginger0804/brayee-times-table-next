@@ -19,10 +19,10 @@ import { useSceneKind } from '../lib/sceneFx';
 /** Re-fetch everything the menu shows (no-op until signed in). */
 function refreshHome(user, data) {
   if (!user) return;
-  data.fetchMissions();
-  data.fetchProblems();
-  data.fetchAllAttemptSummaries();
-  data.fetchProgressSummary();
+  data.fetchMissions({ force: true });
+  data.fetchProblems({ force: true });
+  data.fetchAllAttemptSummaries({ force: true });
+  data.fetchProgressSummary({ force: true });
 }
 
 /** Back to the menu: clear the mode and scoped mission, then refresh what the menu shows. */
@@ -70,7 +70,7 @@ function pickContent(mode, ctx, ui, actions) {
   const modeView = MODE_VIEWS[mode];
   if (modeView) return modeView(ctx);
   if (data.curr?.error && !data.curr.grade) return <UnreachablePanel key="unreachable" onRetry={() => actions.fetchMissions()} />;
-  if (data.curr && !data.curr.grade) return <GradeGate key="grade" onPicked={() => actions.fetchMissions()} />;
+  if (data.curr && !data.curr.grade) return <GradeGate key="grade" onPicked={() => actions.fetchMissions({ force: true })} />;
   return <MenuScreen key="menu" user={user} curr={data.curr} stats={testingStats(ctx.filteredProblems, data.userProgress)} ui={ui} actions={actions} />;
 }
 
