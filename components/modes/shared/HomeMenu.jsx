@@ -164,7 +164,7 @@ export function MenuScreen({ user, curr, stats, ui, actions }) {
         lockedOpen={ui.lockedOpen}
         picked={ui.pickedSkill}
         onCloseGrade={() => ui.setGradeOpen(false)}
-        onGradePicked={() => { ui.setGradeOpen(false); actions.fetchMissions(); }}
+        onGradePicked={() => { ui.setGradeOpen(false); actions.fetchMissions({ force: true }); }}
         onCloseLocked={() => ui.setLockedOpen(false)}
         onPractice={() => { ui.setLockedOpen(false); actions.setMode('practice'); }}
         onClosePicked={() => ui.setPickedSkill(null)}
